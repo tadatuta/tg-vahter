@@ -77,6 +77,15 @@ export async function handleSpam(ctx: Context, next?: NextFunction): Promise<voi
     }
 
     db.addToBlacklist(targetUserId, adminId, reason);
+    const bannedText = reply?.text ?? reply?.caption;
+    if (reply && bannedText && db.addBannedMessageText(bannedText, adminId, chatId, reply.message_id)) {
+        logger.info("Global banned message text registered", {
+            event: "admin.banned_message_text_added",
+            ...getContextLogFields(ctx),
+            source_message_id: reply.message_id,
+            target_user_id: targetUserId,
+        });
+    }
     logDecision(ctx, "ban", "manual_global_blacklist", {
         command: "spam",
         target_user_id: targetUserId,

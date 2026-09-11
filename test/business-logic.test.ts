@@ -229,6 +229,20 @@ describe("database", () => {
         assert.deepEqual(db.getGlobalBanReason(21), { source: "blacklist", reason: "manual" });
     });
 
+    test("banned texts persist without truncation and match only case differences", (t) => {
+        const dbPath = setupDb(t);
+        const text = "Предложение " + "а".repeat(4096);
+        assert.equal(db.addBannedMessageText(text, 1, -100, 1), true);
+        assert.equal(db.addBannedMessageText(text.toUpperCase(), 1, -200, 2), false);
+        assert.equal(db.addBannedMessageText("", 1, -100, 3), false);
+        db.closeDatabase();
+        db.initDatabase(dbPath);
+        assert.equal(db.isBannedMessageText(text.toUpperCase()), true);
+        assert.equal(db.isBannedMessageText(text + "б"), false);
+        assert.equal(db.isBannedMessageText(text.slice(0, 4096)), false);
+        assert.equal(db.isBannedMessageText(""), false);
+    });
+
     test("update IDs are claimed only once", (t) => {
         setupDb(t);
         assert.equal(db.claimUpdate(100), true);
@@ -272,7 +286,7 @@ describe("database", () => {
             rmSync(dir, { recursive: true, force: true });
         });
 
-        assert.equal(db.getSchemaVersion(), 2);
+        assert.equal(db.getSchemaVersion(), 3);
         assert.deepEqual(db.getChatUserState(30, -300), {
             approvedMessages: 1,
             trusted: false,

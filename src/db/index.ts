@@ -91,6 +91,7 @@ function runMigrations(): void {
 
     if (applied < 1) migrateToVersion1();
     if (applied < 2) migrateToVersion2();
+    if (applied < 3) migrateToVersion3();
 }
 
 function migrateToVersion1(): void {
@@ -224,9 +225,32 @@ function migrateToVersion2(): void {
     `);
 }
 
+function migrateToVersion3(): void {
+    connection().transaction(() => {
+        connection().exec(`
+            CREATE TABLE banned_message_texts (
+                normalized_text TEXT PRIMARY KEY,
+                added_by INTEGER NOT NULL,
+                source_chat_id INTEGER NOT NULL,
+                source_message_id INTEGER NOT NULL,
+                added_at INTEGER NOT NULL DEFAULT (unixepoch())
+            );
+            INSERT INTO schema_migrations (version) VALUES (3);
+        `);
+    })();
+}
+
 function prepareStatements() {
     const database = connection();
     return {
+        addBannedMessageText: database.prepare(`
+            INSERT OR IGNORE INTO banned_message_texts
+                (normalized_text, added_by, source_chat_id, source_message_id)
+            VALUES (?, ?, ?, ?)
+        `),
+        isBannedMessageText: database.prepare<[string], { found: number }>(
+            "SELECT 1 AS found FROM banned_message_texts WHERE normalized_text = ?"
+        ),
         isBlacklisted: database.prepare<[number], { found: number }>(
             "SELECT 1 AS found FROM blacklist WHERE user_id = ? LIMIT 1"
         ),
@@ -509,6 +533,20 @@ export function removeSpammer(userId: number): void {
 
 export function addToBlacklist(userId: number, addedBy: number, reason: string): void {
     stmts().addToBlacklist.run(userId, addedBy, reason.slice(0, 1000));
+}
+
+// Keep the complete text: truncation or whitespace normalization would create false matches.
+export function addBannedMessageText(
+    text: string, addedBy: number, chatId: number, messageId: number
+): boolean {
+    if (!text) return false;
+    return stmts().addBannedMessageText.run(
+        text.toLowerCase(), addedBy, chatId, messageId
+    ).changes === 1;
+}
+
+export function isBannedMessageText(text: string): boolean {
+    return stmts().isBannedMessageText.get(text.toLowerCase())?.found === 1;
 }
 
 export function removeFromBlacklist(userId: number): void {

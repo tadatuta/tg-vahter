@@ -112,8 +112,14 @@ export async function handleMessage(ctx: Context): Promise<void> {
     }
 
     const spamHeuristic = getSpamHeuristic(content.text);
-    if (spamHeuristic) {
-        const reason = `Сработала антиспам-эвристика: ${SPAM_HEURISTIC_REASONS[spamHeuristic]}.`;
+    const visibleText = message.text ?? message.caption;
+    const bannedTextMatch = visibleText !== undefined && db.isBannedMessageText(visibleText);
+    const reason = bannedTextMatch
+        ? "Текст сообщения совпадает без учёта регистра с сообщением, заблокированным администратором."
+        : spamHeuristic
+            ? `Сработала антиспам-эвристика: ${SPAM_HEURISTIC_REASONS[spamHeuristic]}.`
+            : undefined;
+    if (reason) {
         db.recordSpammer({
             updateId: ctx.update.update_id,
             messageId,
@@ -126,7 +132,8 @@ export async function handleMessage(ctx: Context): Promise<void> {
             probationNumber: existingProbationNumber ?? state.approvedMessages + 1,
         });
 
-        logDecision(ctx, "ban", edited ? "edited_probation_message_became_spam" : "spam_heuristic_match", {
+        logDecision(ctx, "ban", bannedTextMatch ? "banned_message_text_match"
+            : edited ? "edited_probation_message_became_spam" : "spam_heuristic_match", {
             display_name: displayName,
             spam_heuristic: spamHeuristic,
             text_preview: content.text.slice(0, 200),

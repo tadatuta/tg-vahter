@@ -141,6 +141,69 @@ describe("production behavior", () => {
         rmSync(sandboxDir, { recursive: true, force: true });
     });
 
+    async function banSample(text: string | undefined = "Особое предложение", caption = false) {
+        await bot.handleUpdate(messageUpdate(500, user(9001), {
+            text: "/spam",
+            entities: [{ offset: 0, length: 5, type: "bot_command" }],
+            reply_to_message: {
+                message_id: 499, date: 1_700_000_000,
+                chat: { id: -1000, type: "supergroup", title: "Chat" },
+                from: user(5000),
+                ...(text === undefined ? { photo: [] } : caption ? { caption: text, photo: [] } : { text }),
+            },
+        }) as never);
+    }
+
+    test("manual sample bans future first and second messages across chats without rescanning history", async () => {
+        await bot.handleUpdate(messageUpdate(490, user(5010), { text: "Особое предложение" }) as never);
+        await banSample();
+        assert.equal(db.isSpammer(5010), false);
+        assert.equal(calls("banChatMember").length, 1);
+        apiCalls = [];
+        alerts.initAlerts(bot.api, -9999);
+        await bot.handleUpdate(messageUpdate(501, user(5011), { text: "ОСОБОЕ ПРЕДЛОЖЕНИЕ" }, -2000) as never);
+        await bot.handleUpdate(messageUpdate(502, user(5012), { text: "hello" }, -3000) as never);
+        await bot.handleUpdate(messageUpdate(503, user(5012), { text: "особое предложение" }, -3000) as never);
+        assert.equal(db.isSpammer(5011), true);
+        assert.equal(db.isSpammer(5012), true);
+        assert.deepEqual(calls("banChatMember").map(c => c.payload.chat_id), [-2000, -3000]);
+        assert.deepEqual(calls("deleteMessage").map(c => c.payload.message_id), [501, 503]);
+        assert.match(String(calls("sendMessage")[0]?.payload.text), /совпадает без учёта регистра/);
+    });
+
+    test("sample matching preserves spaces and punctuation and exempts third messages", async () => {
+        await banSample();
+        apiCalls = [];
+        for (const [i, text] of ["Особое  предложение", "Особое предложение ", "Особое предложение!"].entries()) {
+            await bot.handleUpdate(messageUpdate(510 + i, user(5100 + i), { text }) as never);
+            assert.equal(db.isSpammer(5100 + i), false);
+        }
+        await bot.handleUpdate(messageUpdate(520, user(5200), { text: "one" }) as never);
+        await bot.handleUpdate(messageUpdate(521, user(5200), { text: "two" }) as never);
+        await bot.handleUpdate(messageUpdate(522, user(5200), { text: "Особое предложение" }) as never);
+        assert.equal(calls("banChatMember").length, 0);
+    });
+
+    test("caption samples match text and edits of probation messages after trust", async () => {
+        await banSample("Особое предложение", true);
+        await bot.handleUpdate(messageUpdate(530, user(5300), { text: "one" }) as never);
+        await bot.handleUpdate(messageUpdate(531, user(5300), { text: "two" }) as never);
+        await bot.handleUpdate(messageUpdate(532, user(5300), {
+            message_id: 530, caption: "ОСОБОЕ ПРЕДЛОЖЕНИЕ", photo: [],
+        }, -1000, true) as never);
+        assert.equal(db.isSpammer(5300), true);
+        await bot.handleUpdate(messageUpdate(533, user(5301), { text: "особое предложение" }) as never);
+        assert.equal(db.isSpammer(5301), true);
+    });
+
+    test("unauthorized spam command does not register a sample", async () => {
+        await bot.handleUpdate(messageUpdate(540, user(5400), {
+            text: "/spam", entities: [{ offset: 0, length: 5, type: "bot_command" }],
+            reply_to_message: { message_id: 539, from: user(5401), text: "Особое предложение" },
+        }) as never);
+        assert.equal(db.isBannedMessageText("Особое предложение"), false);
+    });
+
     test("first clean message keeps probation; spam in second message is blocked", async () => {
         const newcomer = user(101);
         await bot.handleUpdate(messageUpdate(1, newcomer, { text: "hello" }) as never);
