@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 import Database from "better-sqlite3";
-import { formatSuccessfulBanAlert } from "../src/alerts";
+import { formatAlertError, formatSuccessfulBanAlert } from "../src/alerts";
 import { loadConfig } from "../src/config";
 import * as db from "../src/db";
 import {
@@ -165,18 +165,38 @@ describe("content extraction", () => {
 });
 
 describe("alerts", () => {
+    test("quotes cannot inject HTML and missing content has a fallback", () => {
+        const input = { userId: 1, chatId: -2, reason: "#manual <reason>" };
+        assert.match(formatSuccessfulBanAlert(input), /#ban #manual &lt;reason&gt; -2/);
+        assert.match(formatSuccessfulBanAlert(input), /<blockquote>\[сообщение недоступно\]<\/blockquote>/);
+        assert.match(formatSuccessfulBanAlert({ ...input, quote: "</blockquote>&" }),
+            /<blockquote>&lt;\/blockquote&gt;&amp;<\/blockquote>/);
+    });
+
+    test("technical errors include nested causes and redact bot tokens", () => {
+        const error = new Error("request to /bot123:secret_token failed", {
+            cause: new Error("ECONNRESET"),
+        });
+        assert.equal(formatAlertError(error), "Error: request to /bot[REDACTED] failed; Error: ECONNRESET");
+    });
+
     test("successful ban alert includes the user, reason and a safe message quote", () => {
         const alert = formatSuccessfulBanAlert({
             userId: 42,
             chatId: -100500,
             displayName: "@spammer",
-            reason: "Сработала антиспам-эвристика.",
+            reason: "#unicode",
+            chatTitle: "Чат <тест> & друзья",
             quote: "невидимый\u202Eтекст",
         });
 
-        assert.match(alert, /Пользователь @spammer \(42\) успешно забанен/);
-        assert.match(alert, /Причина: Сработала антиспам-эвристика\./);
-        assert.match(alert, /Цитата сообщения:\n«невидимый\\u\{202E\}текст»/);
+        assert.equal(alert, [
+            "@spammer (42)",
+            "#ban #unicode Чат &lt;тест&gt; &amp; друзья -100500",
+            "успешно забанен в чате -100500.",
+            "",
+            "<blockquote>невидимый\\u{202E}текст</blockquote>",
+        ].join("\n"));
     });
 });
 

@@ -27,7 +27,7 @@ export function startDiskMonitor(
                     free_ratio: Math.round(freeRatio * 10_000) / 10_000,
                     free_megabytes: freeMegabytes,
                 });
-                await sendAlert(`На диске SQLite осталось ${freeMegabytes} MiB.`);
+                await sendAlert(`На диске SQLite (${directory}) осталось ${freeMegabytes} MiB. Свободно ${Math.round(freeRatio * 10_000) / 100}% — ниже порога 10%.`);
             }
         } catch (error) {
             logger.error("Disk space check failed", {

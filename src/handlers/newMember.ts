@@ -1,6 +1,6 @@
 import type { Context } from "grammy";
 import * as db from "../db";
-import { sendAlert, sendSuccessfulBanAlert } from "../alerts";
+import { formatAlertError, formatChat, sendAlert, sendSuccessfulBanAlert } from "../alerts";
 import { logger, serializeError } from "../logger";
 import {
     getContextLogFields,
@@ -111,9 +111,7 @@ async function processJoin(
         }, "warn");
         const banReason = db.getGlobalBanReason(userId);
         await banAndCleanup(ctx, userId, chatId, displayName,
-            banReason?.reason ?? (blacklisted
-                ? "Пользователь находится в глобальном чёрном списке."
-                : "Пользователь ранее распознан как спамер."));
+            banReason?.reason || "#alreadyIdentifiedAsSpammer");
         return;
     }
 
@@ -149,6 +147,7 @@ async function banAndCleanup(
             userId,
             chatId,
             displayName,
+            chatTitle: ctx.chat?.title,
             reason,
             quote: "[бан при входе; пользователь ещё не отправлял сообщение]",
         });
@@ -161,7 +160,7 @@ async function banAndCleanup(
             flow: "new_member",
             error: serializeError(err),
         });
-        await sendAlert(`Не удалось забанить ${userId} при входе в чат ${chatId}.`);
+        await sendAlert(`Не удалось забанить ${userId} при входе в чат ${formatChat(chatId, ctx.chat?.title)}.\nПричина: ${formatAlertError(err)}`);
     }
 
     // Delete the join message itself if present

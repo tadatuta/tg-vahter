@@ -1,6 +1,6 @@
 import type { Context } from "grammy";
 import * as db from "../db";
-import { sendAlert, sendSuccessfulBanAlert } from "../alerts";
+import { formatAlertError, formatChat, sendAlert, sendSuccessfulBanAlert } from "../alerts";
 import { getSpamHeuristic, type SpamHeuristic } from "../heuristics";
 import { logger, serializeError } from "../logger";
 import { getContextLogFields, logDecision } from "../observability";
@@ -15,6 +15,13 @@ const SPAM_HEURISTIC_REASONS: Record<SpamHeuristic, string> = {
     disallowed_unicode_control: "недопустимые управляющие Unicode-символы",
     mixed_latin_cyrillic_word: "смешение латиницы и кириллицы в одном слове",
     configured_regex: "совпадение с настроенным spam-регулярным выражением",
+};
+
+const SPAM_HEURISTIC_TAGS: Record<SpamHeuristic, string> = {
+    telegram_private_invite_link: "#приватноеПриглашение",
+    disallowed_unicode_control: "#unicode",
+    mixed_latin_cyrillic_word: "#latin",
+    configured_regex: "#spamRegex",
 };
 
 export function extractContent(message: NonNullable<Context["msg"]>): ExtractedContent {
@@ -73,10 +80,9 @@ export async function handleMessage(ctx: Context): Promise<void> {
 
     if (db.isBlacklisted(userId)) {
         logDecision(ctx, "ban", "blacklisted_user", { display_name: displayName }, "warn");
-        const banReason = db.getGlobalBanReason(userId);
         await banAndDeleteMessage(ctx, userId, chatId, messageId, {
             displayName,
-            reason: banReason?.reason ?? "Пользователь находится в глобальном чёрном списке.",
+            reason: "#userBannedInOtherChat",
             quote: content.text,
         });
         return;
@@ -86,7 +92,7 @@ export async function handleMessage(ctx: Context): Promise<void> {
         const banReason = db.getGlobalBanReason(userId);
         await banAndDeleteMessage(ctx, userId, chatId, messageId, {
             displayName,
-            reason: banReason?.reason ?? "Пользователь ранее распознан как спамер.",
+            reason: banReason?.reason || "#alreadyIdentifiedAsSpammer",
             quote: content.text,
         });
         return;
@@ -140,7 +146,7 @@ export async function handleMessage(ctx: Context): Promise<void> {
         }, "warn");
         await banAndDeleteMessage(ctx, userId, chatId, messageId, {
             displayName,
-            reason,
+            reason: bannedTextMatch ? "#bannedText" : spamHeuristic ? SPAM_HEURISTIC_TAGS[spamHeuristic] : reason,
             quote: content.text,
         });
         return;
@@ -201,7 +207,7 @@ async function banAndDeleteMessage(
             outcome: "failure",
             error: serializeError(error),
         });
-        await sendAlert(`Не удалось забанить ${userId} в чате ${chatId}.`);
+        await sendAlert(`Не удалось забанить ${userId} в чате ${formatChat(chatId, ctx.chat?.title)}.\nПричина: ${formatAlertError(error)}`);
     }
 
     try {
@@ -218,10 +224,10 @@ async function banAndDeleteMessage(
             outcome: "failure",
             error: serializeError(error),
         });
-        await sendAlert(`Не удалось удалить сообщение ${ctx.msg?.message_id} в чате ${chatId}.`);
+        await sendAlert(`Не удалось удалить сообщение ${ctx.msg?.message_id} в чате ${formatChat(chatId, ctx.chat?.title)}.\nПричина: ${formatAlertError(error)}`);
     }
 
     if (banSucceeded) {
-        await sendSuccessfulBanAlert({ userId, chatId, ...alert });
+        await sendSuccessfulBanAlert({ userId, chatId, chatTitle: ctx.chat?.title, ...alert });
     }
 }

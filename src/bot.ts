@@ -1,5 +1,5 @@
 import { Bot, GrammyError, HttpError } from "grammy";
-import { initAlerts, markConnectivityFailure, notifyConnectivityRestored, sendAlert } from "./alerts";
+import { formatAlertError, formatChat, initAlerts, markConnectivityFailure, notifyConnectivityRestored, sendAlert } from "./alerts";
 import { loadConfig } from "./config";
 import * as db from "./db";
 import { initHeuristics } from "./heuristics";
@@ -73,7 +73,9 @@ bot.catch(async (err) => {
                 : "application",
         error: serializeError(error),
     });
-    await sendAlert(`Ошибка обработки update ${err.ctx.update.update_id}.`);
+    const chat = err.ctx.chat;
+    const chatContext = chat ? ` в чате ${formatChat(chat.id, chat.title)}` : "";
+    await sendAlert(`Ошибка обработки update ${err.ctx.update.update_id}${chatContext}.\nПричина: ${formatAlertError(error)}`);
 });
 
 bot.command("spam", handleSpam);

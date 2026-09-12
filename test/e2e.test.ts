@@ -168,7 +168,7 @@ describe("production behavior", () => {
         assert.equal(db.isSpammer(5012), true);
         assert.deepEqual(calls("banChatMember").map(c => c.payload.chat_id), [-2000, -3000]);
         assert.deepEqual(calls("deleteMessage").map(c => c.payload.message_id), [501, 503]);
-        assert.match(String(calls("sendMessage")[0]?.payload.text), /совпадает без учёта регистра/);
+        assert.match(String(calls("sendMessage")[0]?.payload.text), /#bannedText/);
     });
 
     test("sample matching preserves spaces and punctuation and exempts third messages", async () => {
@@ -215,6 +215,30 @@ describe("production behavior", () => {
         assert.equal(calls("deleteMessage").length, 1);
     });
 
+    for (const [text, tag] of [
+        ["https://t.me/+Example", "#приватноеПриглашение"],
+        ["hello\u202Eworld", "#unicode"],
+        ["Зарaботок", "#latin"],
+    ]) {
+        test(`ban alert maps ${tag}`, async () => {
+            alerts.initAlerts(bot.api, -9999);
+            await bot.handleUpdate(messageUpdate(700, user(700), { text }) as never);
+            const alert = calls("sendMessage").find((call) => call.payload.chat_id === -9999);
+            assert.ok(String(alert?.payload.text).includes(`#ban ${tag} Chat -1000 -1000`));
+        });
+    }
+
+    test("manual ban without a reason only uses the manual tag", async () => {
+        alerts.initAlerts(bot.api, -9999);
+        await bot.handleUpdate(messageUpdate(701, user(9001), {
+            text: "/spam 701",
+            entities: [{ offset: 0, length: 5, type: "bot_command" }],
+        }) as never);
+        const alert = calls("sendMessage").find((call) => call.payload.chat_id === -9999);
+        assert.ok(String(alert?.payload.text).includes("#ban #manual Chat -1000 -1000"));
+        assert.ok(String(alert?.payload.text).includes("<blockquote>[сообщение недоступно]</blockquote>"));
+    });
+
     test("successful spam ban sends an alert with its reason and message quote", async () => {
         alerts.initAlerts(bot.api, -9999);
 
@@ -222,10 +246,10 @@ describe("production behavior", () => {
 
         const alertCall = calls("sendMessage").find((call) => call.payload.chat_id === -9999);
         assert.ok(alertCall);
-        assert.match(String(alertCall.payload.text), /^✅ VahterBot/);
-        assert.match(String(alertCall.payload.text), /Пользователь @u120 \(120\) успешно забанен/);
-        assert.match(String(alertCall.payload.text), /Причина: Сработала антиспам-эвристика/);
-        assert.match(String(alertCall.payload.text), /Цитата сообщения:\n«buy spam now»/);
+        assert.equal(alertCall.payload.parse_mode, "HTML");
+        assert.match(String(alertCall.payload.text), /^@u120 \(120\)\n/);
+        assert.match(String(alertCall.payload.text), /#ban #spamRegex Chat -1000 -1000/);
+        assert.match(String(alertCall.payload.text), /<blockquote>buy spam now<\/blockquote>/);
     });
 
     test("manual reply ban alert uses the administrator reason and replied message", async () => {
@@ -246,9 +270,9 @@ describe("production behavior", () => {
 
         const alertCall = calls("sendMessage").find((call) => call.payload.chat_id === -9999);
         assert.ok(alertCall);
-        assert.match(String(alertCall.payload.text), /Пользователь @u121 \(121\) успешно забанен/);
-        assert.match(String(alertCall.payload.text), /Причина: реклама/);
-        assert.match(String(alertCall.payload.text), /Цитата сообщения:\n«manual spam sample»/);
+        assert.match(String(alertCall.payload.text), /^@u121 \(121\)\n/);
+        assert.match(String(alertCall.payload.text), /#ban #manual реклама Chat -1000 -1000/);
+        assert.match(String(alertCall.payload.text), /<blockquote>manual spam sample<\/blockquote>/);
     });
 
     test("two clean messages grant trust and third message is ignored", async () => {

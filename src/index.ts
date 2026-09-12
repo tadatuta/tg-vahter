@@ -1,4 +1,4 @@
-import { sendAlert } from "./alerts";
+import { formatAlertError, sendAlert } from "./alerts";
 import { bot, config } from "./bot";
 import { closeDatabase } from "./db";
 import { flushLogger, logger, serializeError } from "./logger";
@@ -58,7 +58,7 @@ const pollingPromise = bot.start({
         event: "long_polling.stopped_unexpectedly",
         error: serializeError(error),
     });
-    await sendAlert("Long polling остановлен из-за ошибки.", true);
+    await sendAlert(`Long polling остановлен из-за ошибки.\nПричина: ${formatAlertError(error)}`, true);
     process.exitCode = 1;
     if (!shuttingDown) {
         try {

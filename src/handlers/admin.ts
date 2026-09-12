@@ -1,6 +1,6 @@
 import type { Context, NextFunction } from "grammy";
 import * as db from "../db";
-import { sendAlert, sendSuccessfulBanAlert } from "../alerts";
+import { formatAlertError, formatChat, sendAlert, sendSuccessfulBanAlert } from "../alerts";
 import { logger, serializeError } from "../logger";
 import { getContextLogFields, logDecision } from "../observability";
 
@@ -67,7 +67,8 @@ export async function handleSpam(ctx: Context, next?: NextFunction): Promise<voi
     const parts = (ctx.msg?.text ?? "").trim().split(/\s+/);
     const targetUserId = reply?.from?.id ?? parseUserId(parts[1]);
     const reasonStart = reply?.from ? 1 : 2;
-    const reason = parts.slice(reasonStart).join(" ") ||
+    const customReason = parts.slice(reasonStart).join(" ");
+    const reason = customReason ||
         "Ручная глобальная блокировка администратором чата.";
 
     if (!targetUserId) {
@@ -115,7 +116,8 @@ export async function handleSpam(ctx: Context, next?: NextFunction): Promise<voi
             userId: targetUserId,
             chatId,
             displayName: targetDisplayName,
-            reason,
+            chatTitle: ctx.chat?.title,
+            reason: customReason ? `#manual ${customReason}` : "#manual",
             quote: reply?.text ?? reply?.caption,
         });
     } catch (error) {
@@ -125,7 +127,7 @@ export async function handleSpam(ctx: Context, next?: NextFunction): Promise<voi
             target_user_id: targetUserId,
             error: serializeError(error),
         });
-        await sendAlert(`Не удалось забанить ${targetUserId} в чате ${chatId}.`);
+        await sendAlert(`Не удалось забанить ${targetUserId} в чате ${formatChat(chatId, ctx.chat?.title)}.\nПричина: ${formatAlertError(error)}`);
     }
 
     try {
