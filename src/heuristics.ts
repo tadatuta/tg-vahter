@@ -11,6 +11,7 @@ const unicodeLetterRegex = /\p{L}/u;
 const unicodeMarkRegex = /\p{M}/u;
 const unicodeLetterNumberSymbolRegex = /[\p{L}\p{N}\p{S}]/u;
 const latinCharacterRegex = /\p{Script_Extensions=Latin}/u;
+const greekCharacterRegex = /\p{Script_Extensions=Greek}/u;
 const cyrillicCharacterRegex = /\p{Script_Extensions=Cyrillic}/u;
 const extendedPictographicRegex = /\p{Extended_Pictographic}/u;
 const emojiModifierRegex = /\p{Emoji_Modifier}/u;
@@ -33,6 +34,7 @@ export type SpamHeuristic =
     | "telegram_private_invite_link"
     | "disallowed_unicode_control"
     | "mixed_latin_cyrillic_word"
+    | "mixed_greek_cyrillic_word"
     | "too_many_emoji_in_first_message"
     | "configured_regex";
 
@@ -201,29 +203,33 @@ export function hasNonAllowedCharacters(text: string): boolean {
     return false;
 }
 
-/**
- * Detects a contiguous word containing both Latin and Cyrillic letters.
- */
-export function hasLatinInsideCyrillicWord(text: string): boolean {
-    const normalizedText = normalizeForMatching(text);
+function getMixedScriptHeuristic(normalizedText: string): SpamHeuristic | undefined {
+    let mixedGreekWord = false;
 
     for (const match of normalizedText.matchAll(unicodeWordRegex)) {
         const word = match[0];
         let hasLatinLetter = false;
+        let hasGreekLetter = false;
         let hasCyrillicLetter = false;
 
         for (const char of word) {
             if (!unicodeLetterRegex.test(char)) continue;
             hasLatinLetter ||= latinCharacterRegex.test(char);
+            hasGreekLetter ||= greekCharacterRegex.test(char);
             hasCyrillicLetter ||= cyrillicCharacterRegex.test(char);
         }
 
-        if (hasLatinLetter && hasCyrillicLetter) {
-            return true;
-        }
+        if (!hasCyrillicLetter) continue;
+        // Preserve the existing Latin reason when both rules match the message.
+        if (hasLatinLetter) return "mixed_latin_cyrillic_word";
+        mixedGreekWord ||= hasGreekLetter;
     }
 
-    return false;
+    return mixedGreekWord ? "mixed_greek_cyrillic_word" : undefined;
+}
+
+export function hasLatinInsideCyrillicWord(text: string): boolean {
+    return getMixedScriptHeuristic(normalizeForMatching(text)) === "mixed_latin_cyrillic_word";
 }
 
 function exceedsEmojiLimit(text: string): boolean {
@@ -253,9 +259,8 @@ export function getSpamHeuristic(
         return "disallowed_unicode_control";
     }
 
-    if (hasLatinInsideCyrillicWord(normalizedText)) {
-        return "mixed_latin_cyrillic_word";
-    }
+    const mixedScript = getMixedScriptHeuristic(normalizedText);
+    if (mixedScript) return mixedScript;
 
     if (context?.probationNumber === 1 && context.visibleText && exceedsEmojiLimit(context.visibleText)) {
         return "too_many_emoji_in_first_message";

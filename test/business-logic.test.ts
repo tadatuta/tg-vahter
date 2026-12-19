@@ -133,6 +133,22 @@ describe("heuristics", () => {
         assert.equal(hasLatinInsideCyrillicWord("Telegram-канал"), false);
         assert.equal(hasLatinInsideCyrillicWord("hello привет"), false);
     });
+
+    test("Greek letters mixed with Cyrillic in a word trigger a distinct heuristic", () => {
+        initHeuristics("");
+        for (const text of ["мεста", "μεстα", "ηυжηы", "λюδи", "чεрεз дεнь", "м𝛆ста"]) {
+            assert.equal(getSpamHeuristic(text), "mixed_greek_cyrillic_word", text);
+        }
+        assert.equal(hasLatinInsideCyrillicWord("мεста"), false);
+        assert.equal(getSpamHeuristic("мεста зарaботок"), "mixed_latin_cyrillic_word");
+    });
+
+    test("Greek text and symbols outside Cyrillic words are allowed", () => {
+        initHeuristics("");
+        for (const text of ["Καλημέρα κόσμε", "коэффициент α", "β-версия", "угол (π)", "αBeta"]) {
+            assert.equal(getSpamHeuristic(text), undefined, text);
+        }
+    });
 });
 
 describe("content extraction", () => {

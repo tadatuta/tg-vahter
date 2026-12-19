@@ -248,10 +248,26 @@ describe("production behavior", () => {
         assert.equal(calls("banChatMember").length, 1);
     });
 
+    test("a Greek substitution in an edited second caption triggers a ban after trust", async () => {
+        const newcomer = user(132);
+        await bot.handleUpdate(messageUpdate(66, newcomer, { text: "коэффициент α" }) as never);
+        await bot.handleUpdate(messageUpdate(67, newcomer, { caption: "есть места", photo: [] }) as never);
+        assert.equal(db.isTrustedUser(132, -1000), true);
+
+        await bot.handleUpdate(messageUpdate(68, newcomer, {
+            message_id: 67, caption: "есть мεста", photo: [],
+        }, -1000, true) as never);
+        assert.equal(db.isSpammer(132), true);
+        assert.match(db.getGlobalBanReason(132)?.reason ?? "", /греческих букв/);
+        assert.equal(calls("banChatMember").length, 1);
+        assert.equal(calls("deleteMessage")[0].payload.message_id, 67);
+    });
+
     for (const [text, tag] of [
         ["https://t.me/+Example", "#приватноеПриглашение"],
         ["hello\u202Eworld", "#unicode"],
         ["Зарaботок", "#latin"],
+        ["ηυжηы λюδи", "#greek"],
         ["🔥🔥 Привет 🔥🔥🔥", "#emoji"],
     ]) {
         test(`ban alert maps ${tag}`, async () => {

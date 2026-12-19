@@ -14,6 +14,7 @@ const SPAM_HEURISTIC_REASONS: Record<SpamHeuristic, string> = {
     telegram_private_invite_link: "приватная ссылка-приглашение Telegram",
     disallowed_unicode_control: "недопустимые управляющие Unicode-символы",
     mixed_latin_cyrillic_word: "смешение латиницы и кириллицы в одном слове",
+    mixed_greek_cyrillic_word: "смешение греческих букв и кириллицы в одном слове",
     too_many_emoji_in_first_message: "более 4 эмодзи в первом сообщении",
     configured_regex: "совпадение с настроенным spam-регулярным выражением",
 };
@@ -22,6 +23,7 @@ const SPAM_HEURISTIC_TAGS: Record<SpamHeuristic, string> = {
     telegram_private_invite_link: "#приватноеПриглашение",
     disallowed_unicode_control: "#unicode",
     mixed_latin_cyrillic_word: "#latin",
+    mixed_greek_cyrillic_word: "#greek",
     too_many_emoji_in_first_message: "#emoji",
     configured_regex: "#spamRegex",
 };
