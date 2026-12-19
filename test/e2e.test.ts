@@ -215,10 +215,44 @@ describe("production behavior", () => {
         assert.equal(calls("deleteMessage").length, 1);
     });
 
+    test("only the first message has a four-emoji limit, including edits after trust", async () => {
+        const newcomer = user(130);
+        const four = "Привет 12345 👨‍👩‍👧‍👦👍🏽🇷🇺1️⃣";
+        const five = four + "❤️";
+        await bot.handleUpdate(messageUpdate(60, newcomer, {
+            text: four,
+            entities: [{ type: "text_link", offset: 0, length: 6, url: "https://example.org/🔥" }],
+        }) as never);
+        assert.equal(db.getChatUserState(130, -1000).approvedMessages, 1);
+        await bot.handleUpdate(messageUpdate(61, newcomer, { text: five }) as never);
+        assert.equal(db.isTrustedUser(130, -1000), true);
+
+        await bot.handleUpdate(messageUpdate(62, newcomer, {
+            message_id: 61, text: five + "🔥",
+        }, -1000, true) as never);
+        assert.equal(calls("banChatMember").length, 0);
+
+        await bot.handleUpdate(messageUpdate(63, newcomer, {
+            message_id: 60, text: five,
+        }, -1000, true) as never);
+        assert.equal(db.isSpammer(130), true);
+        assert.equal(calls("banChatMember").length, 1);
+        assert.equal(calls("deleteMessage")[0].payload.message_id, 60);
+    });
+
+    test("five emoji in the first caption trigger a ban after a photo without text", async () => {
+        const newcomer = user(131);
+        await bot.handleUpdate(messageUpdate(64, newcomer, { photo: [] }) as never);
+        await bot.handleUpdate(messageUpdate(65, newcomer, { caption: "🔥🔥🔥🔥🔥", photo: [] }) as never);
+        assert.equal(db.isSpammer(131), true);
+        assert.equal(calls("banChatMember").length, 1);
+    });
+
     for (const [text, tag] of [
         ["https://t.me/+Example", "#приватноеПриглашение"],
         ["hello\u202Eworld", "#unicode"],
         ["Зарaботок", "#latin"],
+        ["🔥🔥 Привет 🔥🔥🔥", "#emoji"],
     ]) {
         test(`ban alert maps ${tag}`, async () => {
             alerts.initAlerts(bot.api, -9999);

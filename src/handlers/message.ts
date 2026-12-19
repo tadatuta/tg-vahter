@@ -14,6 +14,7 @@ const SPAM_HEURISTIC_REASONS: Record<SpamHeuristic, string> = {
     telegram_private_invite_link: "приватная ссылка-приглашение Telegram",
     disallowed_unicode_control: "недопустимые управляющие Unicode-символы",
     mixed_latin_cyrillic_word: "смешение латиницы и кириллицы в одном слове",
+    too_many_emoji_in_first_message: "более 4 эмодзи в первом сообщении",
     configured_regex: "совпадение с настроенным spam-регулярным выражением",
 };
 
@@ -21,6 +22,7 @@ const SPAM_HEURISTIC_TAGS: Record<SpamHeuristic, string> = {
     telegram_private_invite_link: "#приватноеПриглашение",
     disallowed_unicode_control: "#unicode",
     mixed_latin_cyrillic_word: "#latin",
+    too_many_emoji_in_first_message: "#emoji",
     configured_regex: "#spamRegex",
 };
 
@@ -117,8 +119,9 @@ export async function handleMessage(ctx: Context): Promise<void> {
         return;
     }
 
-    const spamHeuristic = getSpamHeuristic(content.text);
+    const probationNumber = existingProbationNumber ?? state.approvedMessages + 1;
     const visibleText = message.text ?? message.caption;
+    const spamHeuristic = getSpamHeuristic(content.text, { probationNumber, visibleText });
     const bannedTextMatch = visibleText !== undefined && db.isBannedMessageText(visibleText);
     const reason = bannedTextMatch
         ? "Текст сообщения совпадает без учёта регистра с сообщением, заблокированным администратором."
@@ -135,13 +138,14 @@ export async function handleMessage(ctx: Context): Promise<void> {
             reason,
             text: content.text,
             contentType: content.type,
-            probationNumber: existingProbationNumber ?? state.approvedMessages + 1,
+            probationNumber,
         });
 
         logDecision(ctx, "ban", bannedTextMatch ? "banned_message_text_match"
             : edited ? "edited_probation_message_became_spam" : "spam_heuristic_match", {
             display_name: displayName,
             spam_heuristic: spamHeuristic,
+            probation_number: probationNumber,
             text_preview: content.text.slice(0, 200),
         }, "warn");
         await banAndDeleteMessage(ctx, userId, chatId, messageId, {

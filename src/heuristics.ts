@@ -14,6 +14,9 @@ const latinCharacterRegex = /\p{Script_Extensions=Latin}/u;
 const cyrillicCharacterRegex = /\p{Script_Extensions=Cyrillic}/u;
 const extendedPictographicRegex = /\p{Extended_Pictographic}/u;
 const emojiModifierRegex = /\p{Emoji_Modifier}/u;
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const emojiRegex = /\p{Emoji_Presentation}|\p{Emoji}\uFE0F|[#*0-9]\u20E3/u;
+const FIRST_MESSAGE_EMOJI_LIMIT = 4;
 
 const ZERO_WIDTH_JOINER = 0x200D;
 const COMBINING_ENCLOSING_KEYCAP = 0x20E3;
@@ -30,6 +33,7 @@ export type SpamHeuristic =
     | "telegram_private_invite_link"
     | "disallowed_unicode_control"
     | "mixed_latin_cyrillic_word"
+    | "too_many_emoji_in_first_message"
     | "configured_regex";
 
 function codePointOf(char: string): number {
@@ -222,8 +226,20 @@ export function hasLatinInsideCyrillicWord(text: string): boolean {
     return false;
 }
 
+function exceedsEmojiLimit(text: string): boolean {
+    let count = 0;
+    // Flags, skin tones and ZWJ sequences form a single visible emoji.
+    for (const { segment } of graphemeSegmenter.segment(text)) {
+        if (!emojiRegex.test(segment)) continue;
+        count += 1;
+        if (count > FIRST_MESSAGE_EMOJI_LIMIT) return true;
+    }
+    return false;
+}
+
 export function getSpamHeuristic(
-    text: string | undefined
+    text: string | undefined,
+    context?: { probationNumber: number; visibleText: string | undefined }
 ): SpamHeuristic | undefined {
     if (!text) return undefined;
 
@@ -239,6 +255,10 @@ export function getSpamHeuristic(
 
     if (hasLatinInsideCyrillicWord(normalizedText)) {
         return "mixed_latin_cyrillic_word";
+    }
+
+    if (context?.probationNumber === 1 && context.visibleText && exceedsEmojiLimit(context.visibleText)) {
+        return "too_many_emoji_in_first_message";
     }
 
     if (spamPattern?.test(text) ||
