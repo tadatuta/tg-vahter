@@ -16,6 +16,8 @@ const SPAM_HEURISTIC_REASONS: Record<SpamHeuristic, string> = {
     mixed_latin_cyrillic_word: "смешение латиницы и кириллицы в одном слове",
     mixed_greek_cyrillic_word: "смешение греческих букв и кириллицы в одном слове",
     too_many_emoji_in_first_message: "более 4 эмодзи в первом сообщении",
+    sample_keyword: "слово из списка #пробник",
+    promotion_keyword: "слово из списка #продвижение",
     configured_regex: "совпадение с настроенным spam-регулярным выражением",
 };
 
@@ -25,6 +27,8 @@ const SPAM_HEURISTIC_TAGS: Record<SpamHeuristic, string> = {
     mixed_latin_cyrillic_word: "#latin",
     mixed_greek_cyrillic_word: "#greek",
     too_many_emoji_in_first_message: "#emoji",
+    sample_keyword: "#пробник",
+    promotion_keyword: "#продвижение",
     configured_regex: "#spamRegex",
 };
 

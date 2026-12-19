@@ -119,6 +119,30 @@ describe("heuristics", () => {
         assert.equal(getSpamHeuristic("zero\u200Bwidth"), "disallowed_unicode_control");
     });
 
+    test("each listed word triggers its own group regardless of case", () => {
+        initHeuristics("");
+        for (const word of ["проба", "пробу", "пробы", "пробник", "пробника", "пробники", "пробничи"]) {
+            assert.equal(getSpamHeuristic(`«${word.toUpperCase()}»!`), "sample_keyword", word);
+        }
+        for (const word of [
+            "продвижение", "куплю", "продам", "срочно", "оплата", "залетай",
+            "напиши", "вложений", "деньги", "работа", "usdt", "крипта",
+        ]) {
+            assert.equal(getSpamHeuristic(`🔥${word.toUpperCase()}!`), "promotion_keyword", word);
+        }
+        assert.equal(getSpamHeuristic("Есть ПрОбУ?"), "sample_keyword");
+        assert.equal(getSpamHeuristic("100 UsDt"), "promotion_keyword");
+    });
+
+    test("keyword rules ignore matches inside words and identifiers", () => {
+        initHeuristics("");
+        for (const text of [
+            "попробуем", "пробниками", "работаю", "подработка", "предоплата", "бессрочно", "usdt20", "мой_пробник",
+        ]) {
+            assert.equal(getSpamHeuristic(text), undefined, text);
+        }
+    });
+
     test("normal Unicode and emoji remain allowed while unsafe controls are rejected", () => {
         assert.equal(hasNonAllowedCharacters("Привет, мир 👨‍👩‍👧‍👦 — 100 ₽"), false);
         assert.equal(hasNonAllowedCharacters("Café, 中文, العربية"), false);

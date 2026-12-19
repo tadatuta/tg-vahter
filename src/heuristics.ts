@@ -7,6 +7,13 @@ const telegramInviteLinkRegex = /t\.me\/\+/i;
 
 const unicodeOtherRegex = /\p{C}/u;
 const unicodeWordRegex = /[\p{L}\p{M}]+/gu;
+// Keep digits and connectors attached so identifiers such as usdt20 are not standalone keywords.
+const keywordTokenRegex = /[\p{L}\p{M}\p{N}\p{Pc}]+/gu;
+const sampleKeywords = new Set(["проба", "пробу", "пробы", "пробник", "пробника", "пробники", "пробничи"]);
+const promotionKeywords = new Set([
+    "продвижение", "куплю", "продам", "срочно", "оплата", "залетай",
+    "напиши", "вложений", "деньги", "работа", "usdt", "крипта",
+]);
 const unicodeLetterRegex = /\p{L}/u;
 const unicodeMarkRegex = /\p{M}/u;
 const unicodeLetterNumberSymbolRegex = /[\p{L}\p{N}\p{S}]/u;
@@ -36,6 +43,8 @@ export type SpamHeuristic =
     | "mixed_latin_cyrillic_word"
     | "mixed_greek_cyrillic_word"
     | "too_many_emoji_in_first_message"
+    | "sample_keyword"
+    | "promotion_keyword"
     | "configured_regex";
 
 function codePointOf(char: string): number {
@@ -264,6 +273,11 @@ export function getSpamHeuristic(
 
     if (context?.probationNumber === 1 && context.visibleText && exceedsEmojiLimit(context.visibleText)) {
         return "too_many_emoji_in_first_message";
+    }
+
+    for (const [word] of normalizedText.toLowerCase().matchAll(keywordTokenRegex)) {
+        if (sampleKeywords.has(word)) return "sample_keyword";
+        if (promotionKeywords.has(word)) return "promotion_keyword";
     }
 
     if (spamPattern?.test(text) ||

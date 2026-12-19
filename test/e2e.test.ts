@@ -263,12 +263,30 @@ describe("production behavior", () => {
         assert.equal(calls("deleteMessage")[0].payload.message_id, 67);
     });
 
+    test("keyword checks cover edits to the second caption but skip new messages after trust", async () => {
+        const newcomer = user(133);
+        await bot.handleUpdate(messageUpdate(70, newcomer, { text: "Попробуем" }) as never);
+        await bot.handleUpdate(messageUpdate(71, newcomer, { caption: "Работаю", photo: [] }) as never);
+        await bot.handleUpdate(messageUpdate(72, newcomer, { text: "Пробник, оплата" }) as never);
+        assert.equal(db.isTrustedUser(133, -1000), true);
+        assert.equal(calls("banChatMember").length, 0);
+
+        await bot.handleUpdate(messageUpdate(73, newcomer, {
+            message_id: 71, caption: "КуПлЮ!", photo: [],
+        }, -1000, true) as never);
+        assert.equal(db.isSpammer(133), true);
+        assert.equal(calls("banChatMember").length, 1);
+        assert.equal(calls("deleteMessage")[0].payload.message_id, 71);
+    });
+
     for (const [text, tag] of [
         ["https://t.me/+Example", "#приватноеПриглашение"],
         ["hello\u202Eworld", "#unicode"],
         ["Зарaботок", "#latin"],
         ["ηυжηы λюδи", "#greek"],
         ["🔥🔥 Привет 🔥🔥🔥", "#emoji"],
+        ["Есть ПРОБНИК?", "#пробник"],
+        ["Нужна РАБОТА?", "#продвижение"],
     ]) {
         test(`ban alert maps ${tag}`, async () => {
             alerts.initAlerts(bot.api, -9999);
